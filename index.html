@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>爪のピンクを育てるダイアリー</title>
+<meta name="theme-color" content="#b85c72">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="爪ピンク日記">
+<meta name="format-detection" content="telephone=no">
+<meta name="claude:search" content="爪のピンクを育てるダイアリー。朝と夜の保湿や使ったものを毎日チェックし、毎週土曜に爪の写真と一言を残して、月ごとに見比べるスマホ向けの記録アプリ。自爪育成の習慣トラッカー、爪の写真日記。">
+<style>
+:root{--bg:#fbf7f5;--card:#fff;--ink:#3b3033;--sub:#8a7a7e;--line:#eaded9;--main:#b85c72;--soft:#f7e6e9;--on:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#1d181a;--card:#292225;--ink:#f1e9eb;--sub:#b3a4a8;--line:#43373b;--main:#e08ea1;--soft:#3d2c31;--on:#2a1a1f}}
+:root[data-theme="light"]{--bg:#fbf7f5;--card:#fff;--ink:#3b3033;--sub:#8a7a7e;--line:#eaded9;--main:#b85c72;--soft:#f7e6e9;--on:#fff}
+:root[data-theme="dark"]{--bg:#1d181a;--card:#292225;--ink:#f1e9eb;--sub:#b3a4a8;--line:#43373b;--main:#e08ea1;--soft:#3d2c31;--on:#2a1a1f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
+main,header{max-width:480px;margin:0 auto;padding:0 14px}
+main{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
+header{padding-top:14px}
+h1{font-size:20px;margin:0}
+h2{font-size:16px;margin:0 0 8px}
+.sub{color:var(--sub);font-size:13px;margin:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0}
+.notice{background:var(--soft);border-radius:14px;padding:12px 14px;margin:12px 0;font-size:14px}
+label.check{display:flex;align-items:center;gap:12px;min-height:48px;border-bottom:1px solid var(--line);cursor:pointer}
+label.check:last-child{border-bottom:0}
+input[type=checkbox]{width:24px;height:24px;accent-color:var(--main);flex:none;margin:0}
+button,.btn{font:inherit;min-height:44px;border:1px solid var(--main);background:transparent;color:var(--main);border-radius:999px;padding:6px 16px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+button.fill,.btn.fill{background:var(--main);color:var(--on)}
+button.chip{border-color:var(--line);color:var(--ink);padding:4px 14px}
+button.chip[aria-pressed=true]{background:var(--main);border-color:var(--main);color:var(--on)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.between{justify-content:space-between;flex-wrap:nowrap}
+input[type=text],textarea{font:inherit;width:100%;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);padding:10px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.two>div{min-width:0;text-align:center}
+.frame{position:relative;aspect-ratio:3/4;border-radius:12px;background:var(--soft);overflow:hidden;display:flex;align-items:center;justify-content:center;color:var(--sub);font-size:13px}
+.frame img{width:100%;height:100%;object-fit:cover}
+.frame img.ghost{position:absolute;inset:0;opacity:.4;pointer-events:none}
+.file{position:relative;overflow:hidden;margin-top:6px;width:100%}
+.file input{position:absolute;inset:0;opacity:0;width:100%;height:100%}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:2}
+nav button{flex:1;max-width:120px;border:0;border-radius:0;color:var(--sub);min-height:60px;flex-direction:column;font-size:12px;line-height:1.4;padding:4px}
+nav button span{font-size:20px}
+nav button[aria-current=page]{color:var(--main);font-weight:700}
+.tag{display:inline-block;background:var(--soft);border-radius:999px;padding:0 10px;font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>爪のピンクを育てるダイアリー</h1>
+  <p class="sub" id="step"></p>
+</header>
+<main id="view"></main>
+<nav id="nav">
+  <button data-tab="today"><span>✅</span>今日</button>
+  <button data-tab="week"><span>📷</span>週の見直し</button>
+  <button data-tab="month"><span>🗓</span>月の比較</button>
+  <button data-tab="settings"><span>⚙️</span>設定</button>
+</nav>
+<script>
+"use strict";
+const KEY="tsumeiku.v1";
+const $=s=>document.querySelector(s);
+const pad=n=>String(n).padStart(2,"0");
+const ymd=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+const parse=s=>{const [y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d)};
+const addDays=(s,n)=>{const d=parse(s);d.setDate(d.getDate()+n);return ymd(d)};
+const jp=s=>{const d=parse(s);return (d.getMonth()+1)+"月"+d.getDate()+"日（"+"日月火水木金土"[d.getDay()]+"）"};
+const satOf=s=>addDays(s,-((parse(s).getDay()+1)%7));
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+let storageOk=true;
+const DATE_RE=/^\d{4}-\d\d-\d\d$/;
+const okDate=s=>typeof s==="string"&&DATE_RE.test(s)&&!isNaN(parse(s))&&ymd(parse(s))===s;
+const str=(v,max)=>String(v==null?"":v).slice(0,max);
+/* 端末の保存データや読み込んだファイルを、アプリが使える形に整えます(壊れていても止まらないように) */
+function clean(src,base){
+  const o={start:base.start,items:base.items.slice(),days:{},weeks:{}};
+  if(!src||typeof src!=="object")return o;
+  if(okDate(src.start)&&src.start<=ymd(new Date()))o.start=src.start;
+  if(Array.isArray(src.items)){const it=[...new Set(src.items.map(x=>str(x,20).trim()).filter(Boolean))].slice(0,30);if(it.length)o.items=it}
+  if(src.days&&typeof src.days==="object")for(const [k,v] of Object.entries(src.days)){
+    if(!okDate(k)||!v||typeof v!=="object")continue;
+    const r={};if(v.am)r.am=true;if(v.pm)r.pm=true;
+    if(Array.isArray(v.used))r.used=v.used.map(x=>str(x,20)).slice(0,30);
+    if(v.tool==="ok"||v.tool==="ng")r.tool=v.tool;
+    if(v.memo)r.memo=str(v.memo,60);
+    o.days[k]=r;
+  }
+  if(src.weeks&&typeof src.weeks==="object")for(const [k,v] of Object.entries(src.weeks)){
+    if(!okDate(k)||!v||typeof v!=="object")continue;
+    const r={};if(v.file)r.file=true;if(v.note)r.note=str(v.note,100);
+    o.weeks[k]=r;
+  }
+  return o;
+}
+let data={start:ymd(new Date()),items:["ネイルオイル","ハンドクリーム","爪美容液"],days:{},weeks:{}};
+try{const raw=localStorage.getItem(KEY);if(raw){try{data=clean(JSON.parse(raw),data)}catch(e){}}localStorage.setItem(KEY,JSON.stringify(data))}catch(e){storageOk=false}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){storageOk=false;warn()}}
+
+/* 写真は IndexedDB（使えない場合はこの画面を開いている間だけ） */
+const mem={};
+const dbp=new Promise(res=>{try{const r=indexedDB.open("tsumeiku",1);r.onupgradeneeded=()=>r.result.createObjectStore("photos");r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}});
+async function idb(mode,fn){const db=await dbp;if(!db)return null;return new Promise((res,rej)=>{const t=db.transaction("photos",mode);const q=fn(t.objectStore("photos"));t.oncomplete=()=>res(q&&q.result);t.onerror=t.onabort=()=>rej(t.error)})}
+async function getPhoto(k){try{return (await idb("readonly",s=>s.get(k)))||mem[k]||null}catch(e){return mem[k]||null}}
+async function putPhoto(k,v){mem[k]=v;try{const r=await idb("readwrite",s=>s.put(v,k));if(r===null){storageOk=false;warn()}}catch(e){storageOk=false;warn()}}
+async function allPhotoKeys(){let k=[];try{k=(await idb("readonly",s=>s.getAllKeys()))||[]}catch(e){}return [...new Set([...k,...Object.keys(mem)])]}
+
+let tab="today",day=ymd(new Date()),week=satOf(day),month=day.slice(0,7),angle="top",ghost=false,drawNo=0;
+
+function warn(){if(!$("#warn"))$("#view").insertAdjacentHTML("afterbegin",'<div class="notice" id="warn">この画面では記録を端末に保存できません。閉じると消える可能性があります。</div>')}
+function stepText(){
+  const n=Math.max(0,Math.floor((parse(ymd(new Date()))-parse(data.start))/864e5));
+  const m=Math.floor(n/30);
+  return m>2?"3か月達成。続けて記録中 🌷":(m+1)+"か月目：「"+["守る","整える","育てる"][m]+"」ステップ（"+(n+1)+"日目）";
+}
+const dayRec=d=>data.days[d]||{};
+function setDay(k,v){data.days[day]=Object.assign({},dayRec(day),{[k]:v});save()}
+function setWeek(k,v){data.weeks[week]=Object.assign({},data.weeks[week],{[k]:v});save()}
+const check=(id,text,on)=>'<label class="check"><input type="checkbox" id="'+id+'"'+(on?" checked":"")+'><span>'+text+'</span></label>';
+const pager=(title,prevId,nextId,nextOff)=>'<div class="row between"><button id="'+prevId+'" aria-label="前へ">‹</button><strong>'+title+'</strong><button id="'+nextId+'" aria-label="次へ"'+(nextOff?' disabled style="opacity:.3"':'')+'>›</button></div>';
+
+async function todayView(){
+  const r=dayRec(day),today=ymd(new Date()),used=r.used||[];
+  let h='<div style="margin-top:12px">'+pager(jp(day)+(day===today?" 今日":""),"prev","next",day>=today)+'</div>';
+  const sat=satOf(today);
+  if(!(await getPhoto(sat+":top")))h+='<div class="notice">📷 <strong>今週の爪を撮りましょう</strong><br><button class="fill" id="goWeek">週の見直しをひらく</button></div>';
+  h+='<section class="card"><h2>保湿</h2>'+check("am","朝の保湿",r.am)+check("pm","夜の保湿",r.pm)+'</section>';
+  h+='<section class="card"><h2>使ったもの</h2><div class="row">'+data.items.map((x,i)=>'<button class="chip" data-item="'+i+'" aria-pressed="'+used.includes(x)+'">'+esc(x)+'</button>').join("")+'<button id="addBtn">＋追加</button></div><div id="addBox" hidden style="margin-top:10px"><input type="text" id="newItem" maxlength="20" placeholder="例：ゴム手袋"><button class="fill" id="addOk" style="margin-top:8px">追加する</button></div></section>';
+  h+='<section class="card"><h2>爪を道具にしなかった？</h2><div class="row"><button class="chip" id="toolOk" aria-pressed="'+(r.tool==="ok")+'">できた</button><button class="chip" id="toolNg" aria-pressed="'+(r.tool==="ng")+'">使ってしまった</button></div>';
+  if(r.tool==="ng")h+='<p class="sub" style="margin-top:10px">大丈夫。次はどうするかを一言だけ。</p><input type="text" id="memo" maxlength="60" placeholder="例：シールは定規の角ではがす" value="'+esc(r.memo)+'">';
+  return h+'</section>';
+}
+function todayBind(){
+  $("#prev").onclick=()=>{day=addDays(day,-1);draw()};
+  $("#next").onclick=()=>{day=addDays(day,1);draw()};
+  if($("#goWeek"))$("#goWeek").onclick=()=>{week=satOf(ymd(new Date()));go("week")};
+  for(const k of ["am","pm"])$("#"+k).onchange=e=>setDay(k,e.target.checked);
+  document.querySelectorAll("[data-item]").forEach(b=>b.onclick=()=>{const x=data.items[+b.dataset.item],u=new Set(dayRec(day).used||[]);u.has(x)?u.delete(x):u.add(x);setDay("used",[...u]);b.setAttribute("aria-pressed",u.has(x))});
+  $("#addBtn").onclick=()=>{$("#addBox").hidden=false;$("#newItem").focus()};
+  $("#addOk").onclick=()=>{const v=$("#newItem").value.trim();if(v&&!data.items.includes(v)){data.items.push(v);save()}draw()};
+  $("#toolOk").onclick=()=>{setDay("tool",dayRec(day).tool==="ok"?"":"ok");draw()};
+  $("#toolNg").onclick=()=>{setDay("tool",dayRec(day).tool==="ng"?"":"ng");draw()};
+  if($("#memo"))$("#memo").oninput=e=>setDay("memo",e.target.value);
+}
+
+async function weekView(){
+  const w=data.weeks[week]||{},now=satOf(ymd(new Date()));
+  let h='<div style="margin-top:12px">'+pager(jp(week)+"の週","prev","next",week>=now)+'</div>';
+  h+='<section class="card"><h2>今週の爪を撮る</h2><p class="sub">同じ明るい場所で、真上と横を1枚ずつ。</p><div class="two" style="margin-top:8px">';
+  for(const [a,name] of [["top","真上"],["side","横"]]){
+    const p=await getPhoto(week+":"+a),prev=ghost?await getPhoto(addDays(week,-7)+":"+a):null;
+    h+='<div><strong>'+name+'</strong><div class="frame">'+(p?'<img src="'+p+'" alt="'+name+'の写真">':(prev?"":"まだありません"))+(prev?'<img class="ghost" src="'+prev+'" alt="前の週の写真">':"")+'</div><span class="btn fill file">'+(p?"撮り直す":"撮る・選ぶ")+'<input type="file" accept="image/*" data-angle="'+a+'" aria-label="'+name+'の写真を選ぶ"></span></div>';
+  }
+  h+='</div><p style="margin:10px 0 0"><button class="chip" id="ghost" aria-pressed="'+ghost+'">前の週の写真を重ねる</button></p></section>';
+  h+='<section class="card">'+check("file","爪やすりを使った",w.file)+'<p class="sub">使った週だけチェックすればOKです。</p></section>';
+  h+='<section class="card"><h2>今週の一言</h2><p class="sub">よかったこと か 気になったことを1つ。</p><textarea id="note" rows="2" maxlength="100" placeholder="例：引っかかりが減った／洗い物で手袋を忘れた">'+esc(w.note)+'</textarea></section>';
+  h+='<div class="notice">痛み・赤み・腫れ・爪の色の変化があるときは、記録を続ける前に皮膚科で相談してください。</div>';
+  return h;
+}
+function shrink(file){return new Promise((res,rej)=>{const url=URL.createObjectURL(file),img=new Image();img.onload=()=>{const s=Math.min(1,1000/Math.max(img.width,img.height)),c=document.createElement("canvas");c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext("2d").drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);res(c.toDataURL("image/jpeg",.78))};img.onerror=()=>{URL.revokeObjectURL(url);rej()};img.src=url})}
+function weekBind(){
+  $("#prev").onclick=()=>{week=addDays(week,-7);draw()};
+  $("#next").onclick=()=>{week=addDays(week,7);draw()};
+  $("#ghost").onclick=()=>{ghost=!ghost;draw()};
+  $("#file").onchange=e=>setWeek("file",e.target.checked);
+  $("#note").oninput=e=>setWeek("note",e.target.value);
+  document.querySelectorAll("[data-angle]").forEach(i=>i.onchange=async()=>{const f=i.files[0];i.value="";if(!f)return;const k=week+":"+i.dataset.angle;i.disabled=true;try{await putPhoto(k,await shrink(f));draw()}catch(e){i.disabled=false;i.closest("div").insertAdjacentHTML("beforeend",'<p class="sub">この写真は読み込めませんでした。別の写真を選んでください(iPhoneの「HEIF」形式などは読めないことがあります)。</p>')}});
+}
+
+const satsIn=m=>{const out=[];let s=satOf(m+"-07");for(;s.slice(0,7)===m;s=addDays(s,7))out.push(s);return out};
+const shiftMonth=(m,n)=>{const [y,mo]=m.split("-").map(Number);return ymd(new Date(y,mo-1+n,1)).slice(0,7)};
+async function monthView(){
+  const sats=satsIn(month),now=ymd(new Date()).slice(0,7),[y,mo]=month.split("-").map(Number);
+  let h='<div style="margin-top:12px">'+pager(y+"年"+mo+"月","prev","next",month>=now)+'</div><div class="row" style="margin-top:10px"><button class="chip" data-a="top" aria-pressed="'+(angle==="top")+'">真上</button><button class="chip" data-a="side" aria-pressed="'+(angle==="side")+'">横</button></div>';
+  const days=Object.keys(data.days).filter(d=>d.startsWith(month)).map(dayRec);
+  h+='<section class="card"><h2>この月の記録</h2><p style="margin:0">朝の保湿 <strong>'+days.filter(r=>r.am).length+'</strong>日／夜の保湿 <strong>'+days.filter(r=>r.pm).length+'</strong>日<br>道具にしなかった <strong>'+days.filter(r=>r.tool==="ok").length+'</strong>日</p></section>';
+  const pick=async m=>{const l=[];for(const s of satsIn(m)){const p=await getPhoto(s+":"+angle);if(p)l.push({s,p})}return l};
+  const cur=await pick(month),before=await pick(shiftMonth(month,-1));
+  const box=(t,x)=>'<div><strong>'+t+'</strong><div class="frame">'+(x?'<img src="'+x.p+'" alt="'+t+'">':"写真なし")+'</div><p class="sub">'+(x?jp(x.s):"")+'</p></div>';
+  h+='<section class="card"><h2>前の月と比べる</h2><div class="two">'+box("前の月",before[before.length-1])+box("この月",cur[cur.length-1])+'</div></section>';
+  h+='<section class="card"><h2>週ごとの変化</h2><div class="two">';
+  for(let i=0;i<sats.length;i++){
+    const s=sats[i],w=data.weeks[s]||{},p=await getPhoto(s+":"+angle);
+    h+='<div><strong>'+(i+1)+'週目</strong><div class="frame">'+(p?'<img src="'+p+'" alt="'+(i+1)+'週目の写真">':"写真なし")+'</div><p class="sub">'+jp(s)+(w.file?'<br><span class="tag">爪やすり ✓</span>':"")+(w.note?'<br>'+esc(w.note):"")+'</p></div>';
+  }
+  return h+'</div></section>';
+}
+function monthBind(){
+  $("#prev").onclick=()=>{month=shiftMonth(month,-1);draw()};
+  $("#next").onclick=()=>{month=shiftMonth(month,1);draw()};
+  document.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{angle=b.dataset.a;draw()});
+}
+
+function calLink(){
+  let s=satOf(ymd(new Date()));if(s<ymd(new Date()))s=addDays(s,7);
+  const d=s.replace(/-/g,"");
+  return "https://calendar.google.com/calendar/render?action=TEMPLATE&text="+encodeURIComponent("今週の爪を撮る（爪のピンクを育てるダイアリー）")+"&dates="+d+"T200000/"+d+"T201500&ctz=Asia%2FTokyo&recur="+encodeURIComponent("RRULE:FREQ=WEEKLY;BYDAY=SA");
+}
+async function settingsView(){
+  return '<section class="card"><h2>毎週土曜のお知らせ</h2><p class="sub">このアプリから通知は届きません。カレンダーに毎週土曜20:00の予定を入れてください。</p><p><a class="btn fill" href="'+calLink()+'" target="_blank" rel="noopener">Googleカレンダーに追加</a></p><p class="sub">iPhoneの標準カレンダーを使う場合は、土曜の予定を作り「繰り返し：毎週」にしてください。</p></section>'
+  +'<section class="card"><h2>バックアップ</h2><p class="sub">記録と写真はこの端末のこのブラウザだけに保存されます。月に1回は書き出してください。</p><div class="row"><button class="fill" id="export">書き出す</button><span class="btn file" style="width:auto;margin:0">読み込む<input type="file" id="import" accept=".json,application/json" aria-label="バックアップを読み込む"></span></div><p class="sub" id="msg" role="status"></p></section>'
+  +'<section class="card"><h2>「使ったもの」の項目</h2><p class="sub">まちがえて追加した項目は、ここで消せます。これまでの記録は残ります。</p>'+data.items.map((x,i)=>'<div class="row between" style="border-bottom:1px solid var(--line);padding:4px 0"><span>'+esc(x)+'</span><button class="chip" data-del="'+i+'" aria-label="'+esc(x)+'を消す">消す</button></div>').join("")+'</section>'
+  +'<section class="card"><h2>はじめた日</h2><p style="margin:0">'+jp(data.start)+'</p></section>'
+  +'<section class="card"><h2>記録が消えないために</h2><p class="sub" style="margin:0">・iPhoneはSafariで開いたあと「共有」→「ホーム画面に追加」をして、ホーム画面のアイコンから開いてください。Safariのまま7日ほど開かないと、記録が消えることがあります。<br>・ホーム画面のアイコンとSafariでは、記録が別々に保存されます。<br>・プライベートブラウズでは、閉じると記録が消えます。<br>・インスタやLINEの中で開くと、保存や書き出しができないことがあります。SafariかChromeで開いてください。<br>・記録と写真は、どこにも送信されません。この端末の中だけに保存されます。</p></section>';
+}
+let downloads=null;
+(async()=>{try{if(window.claude&&window.claude.use)downloads=await window.claude.use("downloads")}catch(e){}})();
+function settingsBind(){
+  const say=t=>{$("#msg").textContent=t};
+  document.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{const x=data.items[+b.dataset.del];if(data.items.length<=1){alert("項目は1つ以上残してください。");return}if(confirm("「"+x+"」を消しますか？"))
+{data.items.splice(+b.dataset.del,1);save();draw()}});
+  $("#export").onclick=async()=>{
+    const photos={};for(const k of await allPhotoKeys())photos[k]=await getPhoto(k);
+    const body=JSON.stringify({app:"tsumeiku",version:1,data,photos}),name="tsumeiku-backup-"+ymd(new Date())+".json";
+    try{
+      if(downloads)await downloads.save({filename:name,data:body});
+      else{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([body],{type:"application/json"}));a.download=name;document.body.appendChild(a);a.click();a.remove()}
+      say("書き出しを行いました。ファイルが保存されたか確認してください。保存されないときは、SafariかChromeで開いてからもう一度押してください。");
+    }catch(e){say("書き出せませんでした。")}
+  };
+  $("#import").onchange=async e=>{
+    try{
+      const j=JSON.parse(await e.target.files[0].text());
+      if(!j||j.app!=="tsumeiku"||!j.data||typeof j.data.days!=="object"||!Array.isArray(j.data.items))throw 0;
+      const inc=clean(j.data,data);
+      data={start:inc.start,items:[...new Set([...data.items,...inc.items])].slice(0,30),days:Object.assign({},data.days,inc.days),weeks:Object.assign({},data.weeks,inc.weeks)};
+      save();
+      for(const [k,v] of Object.entries(j.photos||{}))if(/^\d{4}-\d\d-\d\d:(top|side)$/.test(k)&&/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(v))await putPhoto(k,v);
+      e.target.value="";await draw();$("#msg").textContent="読み込みました。";
+    }catch(err){say("このファイルは読み込めませんでした。")}
+  };
+}
+
+const views={today:[todayView,todayBind],week:[weekView,weekBind],month:[monthView,monthBind],settings:[settingsView,settingsBind]};
+async function draw(){
+  const n=++drawNo,[make,bind]=views[tab],html=await make();
+  if(n!==drawNo)return;
+  $("#view").innerHTML=html;bind();
+  if(!storageOk)warn();
+  $("#step").textContent=stepText();
+  document.querySelectorAll("#nav button").forEach(b=>b.dataset.tab===tab?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current"));
+}
+function go(t){tab=t;try{history.replaceState(null,"","#"+t)}catch(e){}window.scrollTo(0,0);draw()}
+document.querySelectorAll("#nav button").forEach(b=>b.onclick=()=>go(b.dataset.tab));
+if(views[location.hash.slice(1)])tab=location.hash.slice(1);
+let lastToday=ymd(new Date());
+document.addEventListener("visibilitychange",()=>{if(document.hidden)return;const t=ymd(new Date());if(t!==lastToday){if(day===lastToday)day=t;if(week===satOf(lastToday))week=satOf(t);if(month===lastToday.slice(0,7))month=t.slice(0,7);lastToday=t;draw()}});
+draw();
+</script>
+</body>
+</html>
