@@ -46,6 +46,8 @@ nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px
 nav button{flex:1;max-width:120px;border:0;border-radius:0;color:var(--sub);min-height:60px;flex-direction:column;font-size:12px;line-height:1.4;padding:4px}
 nav button span{font-size:20px}
 nav button[aria-current=page]{color:var(--main);font-weight:700}
+.notice.alert{background:#fff1e0;border:1px solid #f0c48a;color:#4a3420}
+@media (prefers-color-scheme:dark){.notice.alert{background:#3a2a17;border-color:#7a5a2a;color:#f6e6d0}}
 .tag{display:inline-block;background:var(--soft);border-radius:999px;padding:0 10px;font-size:12px}
 </style>
 </head>
@@ -79,9 +81,10 @@ const okDate=s=>typeof s==="string"&&DATE_RE.test(s)&&!isNaN(parse(s))&&ymd(pars
 const str=(v,max)=>String(v==null?"":v).slice(0,max);
 /* 端末の保存データや読み込んだファイルを、アプリが使える形に整えます(壊れていても止まらないように) */
 function clean(src,base){
-  const o={start:base.start,items:base.items.slice(),days:{},weeks:{}};
+  const o={start:base.start,items:base.items.slice(),days:{},weeks:{},lastBackup:base.lastBackup||""};
   if(!src||typeof src!=="object")return o;
   if(okDate(src.start)&&src.start<=ymd(new Date()))o.start=src.start;
+  if(okDate(src.lastBackup))o.lastBackup=src.lastBackup;
   if(Array.isArray(src.items)){const it=[...new Set(src.items.map(x=>str(x,20).trim()).filter(Boolean))].slice(0,30);if(it.length)o.items=it}
   if(src.days&&typeof src.days==="object")for(const [k,v] of Object.entries(src.days)){
     if(!okDate(k)||!v||typeof v!=="object")continue;
@@ -98,7 +101,7 @@ function clean(src,base){
   }
   return o;
 }
-let data={start:ymd(new Date()),items:["ネイルオイル","ハンドクリーム","爪美容液"],days:{},weeks:{}};
+let data={start:ymd(new Date()),items:["ネイルオイル","ハンドクリーム","爪美容液"],days:{},weeks:{},lastBackup:""};
 try{const raw=localStorage.getItem(KEY);if(raw){try{data=clean(JSON.parse(raw),data)}catch(e){}}localStorage.setItem(KEY,JSON.stringify(data))}catch(e){storageOk=false}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){storageOk=false;warn()}}
 
@@ -112,6 +115,24 @@ async function allPhotoKeys(){let k=[];try{k=(await idb("readonly",s=>s.getAllKe
 
 let tab="today",day=ymd(new Date()),week=satOf(day),month=day.slice(0,7),angle="top",ghost=false,drawNo=0;
 
+/* 開き方の判定(iPhoneのSafariのまま・アプリ内ブラウザ) */
+const UA=navigator.userAgent||"";
+const isIOS=/iPhone|iPad|iPod/.test(UA)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+const isStandalone=navigator.standalone===true||(window.matchMedia&&matchMedia("(display-mode: standalone)").matches);
+const inApp=/Line\/|Instagram|FBAN|FBAV|FB_IAB|TikTok|Twitter|YJApp|GSA\//i.test(UA);
+function hasRecords(){return Object.keys(data.days).length>0||Object.keys(data.weeks).length>0}
+function banners(){
+  let h="";
+  if(inApp)h+='<div class="notice alert">⚠️ <strong>この画面では記録が保存されないことがあります</strong><br>右上の「…」などから<strong>「Safariで開く」</strong>(Androidは「Chromeで開く」)を選んでから使ってください。</div>';
+  else if(isIOS&&!isStandalone)h+='<div class="notice alert">⚠️ <strong>このままだと、7日ほど開かないと記録が消えます</strong><br>画面下の共有ボタン <strong>[↑]</strong> →「ホーム画面に追加」をして、<strong>ホーム画面のアイコンから</strong>開いてください。ホーム画面から開けば、記録と写真は残ります。<br><span class="sub">※ホーム画面のアイコンとSafariでは、記録が別々に保存されます。Safariで記録したものがあるときは、先に設定の「書き出す」でバックアップを取り、ホーム画面のアイコン側で「読み込む」をしてください。</span></div>';
+  if(hasRecords()){
+    const today=ymd(new Date());
+    const from=data.lastBackup||data.start;
+    const days=Math.floor((parse(today)-parse(from))/864e5);
+    if(days>=30&&tab!=="settings")h+='<div class="notice">💾 <strong>'+(data.lastBackup?"最後のバックアップから"+days+"日たちました":"まだバックアップを取っていません")+'</strong><br>機種変更や故障に備えて、記録と写真を書き出しておきましょう。<p style="margin:8px 0 0"><button class="fill" id="goBackup">バックアップする</button></p></div>';
+  }
+  return h;
+}
 function warn(){if(!$("#warn"))$("#view").insertAdjacentHTML("afterbegin",'<div class="notice" id="warn">この画面では記録を端末に保存できません。閉じると消える可能性があります。</div>')}
 function stepText(){
   const n=Math.max(0,Math.floor((parse(ymd(new Date()))-parse(data.start))/864e5));
@@ -203,7 +224,7 @@ function calLink(){
 }
 async function settingsView(){
   return '<section class="card"><h2>毎週土曜のお知らせ</h2><p class="sub">このアプリから通知は届きません。カレンダーに毎週土曜20:00の予定を入れてください。</p><p><a class="btn fill" href="'+calLink()+'" target="_blank" rel="noopener">Googleカレンダーに追加</a></p><p class="sub">iPhoneの標準カレンダーを使う場合は、土曜の予定を作り「繰り返し：毎週」にしてください。</p></section>'
-  +'<section class="card"><h2>バックアップ</h2><p class="sub">記録と写真はこの端末のこのブラウザだけに保存されます。月に1回は書き出してください。</p><div class="row"><button class="fill" id="export">書き出す</button><span class="btn file" style="width:auto;margin:0">読み込む<input type="file" id="import" accept=".json,application/json" aria-label="バックアップを読み込む"></span></div><p class="sub" id="msg" role="status"></p></section>'
+  +'<section class="card"><h2>バックアップ</h2><p class="sub">記録と写真はこの端末のこのブラウザだけに保存されます。月に1回は書き出してください。</p><p class="sub">最後の書き出し：'+(data.lastBackup?jp(data.lastBackup):"まだありません")+'</p><div class="row"><button class="fill" id="export">書き出す</button><span class="btn file" style="width:auto;margin:0">読み込む<input type="file" id="import" accept=".json,application/json" aria-label="バックアップを読み込む"></span></div><p class="sub" id="msg" role="status"></p></section>'
   +'<section class="card"><h2>「使ったもの」の項目</h2><p class="sub">まちがえて追加した項目は、ここで消せます。これまでの記録は残ります。</p>'+data.items.map((x,i)=>'<div class="row between" style="border-bottom:1px solid var(--line);padding:4px 0"><span>'+esc(x)+'</span><button class="chip" data-del="'+i+'" aria-label="'+esc(x)+'を消す">消す</button></div>').join("")+'</section>'
   +'<section class="card"><h2>はじめた日</h2><p style="margin:0">'+jp(data.start)+'</p></section>'
   +'<section class="card"><h2>記録が消えないために</h2><p class="sub" style="margin:0">・iPhoneはSafariで開いたあと「共有」→「ホーム画面に追加」をして、ホーム画面のアイコンから開いてください。Safariのまま7日ほど開かないと、記録が消えることがあります。<br>・ホーム画面のアイコンとSafariでは、記録が別々に保存されます。<br>・プライベートブラウズでは、閉じると記録が消えます。<br>・インスタやLINEの中で開くと、保存や書き出しができないことがあります。SafariかChromeで開いてください。<br>・記録と写真は、どこにも送信されません。この端末の中だけに保存されます。</p></section>';
@@ -220,6 +241,7 @@ function settingsBind(){
     try{
       if(downloads)await downloads.save({filename:name,data:body});
       else{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([body],{type:"application/json"}));a.download=name;document.body.appendChild(a);a.click();a.remove()}
+      data.lastBackup=ymd(new Date());save();
       say("書き出しを行いました。ファイルが保存されたか確認してください。保存されないときは、SafariかChromeで開いてからもう一度押してください。");
     }catch(e){say("書き出せませんでした。")}
   };
@@ -228,7 +250,7 @@ function settingsBind(){
       const j=JSON.parse(await e.target.files[0].text());
       if(!j||j.app!=="tsumeiku"||!j.data||typeof j.data.days!=="object"||!Array.isArray(j.data.items))throw 0;
       const inc=clean(j.data,data);
-      data={start:inc.start,items:[...new Set([...data.items,...inc.items])].slice(0,30),days:Object.assign({},data.days,inc.days),weeks:Object.assign({},data.weeks,inc.weeks)};
+      data={start:inc.start,lastBackup:data.lastBackup,items:[...new Set([...data.items,...inc.items])].slice(0,30),days:Object.assign({},data.days,inc.days),weeks:Object.assign({},data.weeks,inc.weeks)};
       save();
       for(const [k,v] of Object.entries(j.photos||{}))if(/^\d{4}-\d\d-\d\d:(top|side)$/.test(k)&&/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(v))await putPhoto(k,v);
       e.target.value="";await draw();$("#msg").textContent="読み込みました。";
@@ -240,7 +262,8 @@ const views={today:[todayView,todayBind],week:[weekView,weekBind],month:[monthVi
 async function draw(){
   const n=++drawNo,[make,bind]=views[tab],html=await make();
   if(n!==drawNo)return;
-  $("#view").innerHTML=html;bind();
+  $("#view").innerHTML=banners()+html;bind();
+  if($("#goBackup"))$("#goBackup").onclick=()=>go("settings");
   if(!storageOk)warn();
   $("#step").textContent=stepText();
   document.querySelectorAll("#nav button").forEach(b=>b.dataset.tab===tab?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current"));
